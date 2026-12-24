@@ -1,9 +1,23 @@
-# readme
+# Nexus Platform AI
 
-## 0.1.0-phase1 (Unreleased — Pending Local/CI Execution)
-- Added PostgreSQL schema (`db/migrations/001_phase1_init.sql`) with tenant-scoped users, sessions, credit accounts, immutable credit ledger, products, ad jobs, assets, and audit logs.
-- Implemented scrypt password hashing, HMAC-signed session tokens, HttpOnly cookies, `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, and `/api/auth/logout`.
-- Implemented atomic credit reservation, consumption, refunds, and idempotency keys in `src/lib/credits.ts`.
-- Implemented capability-aware AI registry (`src/lib/ai/registry.ts`) with explicit unavailability reporting (no silent text-for-image substitution).
-- Implemented multipart product upload (`POST /api/products`), tenant-isolated image/asset serving (`GET /api/products/[id]/image`, `GET /api/assets/[id]/download`), ledger/job history (`GET /api/credits/ledger`), and RBAC-gated owner overview (`GET /api/owner/overview`).
-- Added CostByte Studio (`src/app/page.tsx`), Owner Foundation (`src/app/owner/page.tsx`), unit security tests (`tests/phase1-security.test.ts`), and E2E test script (`tests/phase1-e2e.test.ts`).
+Modular monolith built with Next.js (App Router, TypeScript), PostgreSQL, Zod, and a server-enforced credit/billing ledger tailored for South African (`ZAR`, `en-ZA`/`af-ZA`, `Africa/Johannesburg`) and international SMEs.
+
+## Phases Covered
+
+- **Phases 1–2:** Auth, credit ledger, PayFast ITN webhook (`signature` + `amount_gross` checks), Manual EFT intents (`PENDING_VERIFICATION`), owner reconciliation queue, and refunds.
+- **Phase 3:** Multi-tenant branding, `tenant_settings`, VAT basis points, and regional defaults via `/api/tenants/current` and `/api/owner/tenants`.
+- **Phase 4:** Apex Digital service briefs, ZAR quotes, revision/approval flow, and owner-gated print-ready verification (`/apex`, `/api/apex/briefs`).
+- **Phase 5:** ElevateCV transparent ATS checklist scorer (`/api/elevate/assess`).
+- **Phase 6:** AI Business Automation knowledge base and approval-gated enquiry triage (`/api/automation/knowledge`, `/api/automation/chat`).
+- **Phase 7:** Nexus Software Factory blueprints with `GENERATED_UNVERIFIED` readiness gating (`/api/factory/projects`).
+- **Phase 8:** Owner approval queue, idempotent decisions, audit export (`/api/owner/approvals`, `/api/owner/audit/export`), and migration checksum runner.
+
+## Local Verification
+
+```bash
+cp .env.example .env
+npm run typecheck
+npm run test:unit
+npm run stack:verify
+npm run db:migrate
+npm run build
