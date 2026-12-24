@@ -1,0 +1,84 @@
+// src/app/api/owner/payments/[id]/verify-eft/route.ts
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { pool } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+
+const schema = z.object({
+  action: z.enum(["APPROVE", "REJECT"]),
+  bankReference: z.string().trim().max(120).optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { id } = await context.params;
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const res = await client.query(
+      `SELECT id, user_id, provider, credits_to_allocate, status, provider_reference
+       FROM payment_intents WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+      [id, user.tenant_id]
+    );
+    const intent = res.rows[0];
+    if (!intent || intent.provider !== "MANUAL_EFT") {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Manual EFT intent not found" }, { status: 404 });
+    }
+    if (intent.status !== "PENDING_VERIFICATION") {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Intent already finalized" }, { status: 409 });
+    }
+
+    if (parsed.data.action === "REJECT") {
+      await client.query(
+        `UPDATE payment_intents SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
+        [intent.id]
+      );
+      await client.query(
+        `INSERT INTO audit_logs (tenant_id, actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, $2, 'EFT_REJECTED', 'payment_intent', $3, $4::jsonb)`,
+        [user.tenant_id, user.id, intent.id, JSON.stringify({ reason: parsed.data.reason ?? null })]
+      );
+      await client.query("COMMIT");
+      return NextResponse.json({ status: "FAILED", creditsAllocated: 0 });
+    }
+
+    const nextRef = parsed.data.bankReference || intent.provider_reference;
+    await client.query(
+      `UPDATE payment_intents SET status = 'PAID', provider_reference = $1, updated_at = NOW() WHERE id = $2`,
+      [nextRef, intent.id]
+    );
+    await client.query(
+      `UPDATE credit_accounts SET balance_credits = balance_credits + $1, updated_at = NOW()
+       WHERE tenant_id = $2 AND user_id = $3`,
+      [intent.credits_to_allocate, user.tenant_id, intent.user_id]
+    );
+    await client.query(
+      `INSERT INTO credit_ledger
+         (tenant_id, user_id, entry_type, delta_credits, idempotency_key, reference_id)
+       VALUES ($1, $2, 'ALLOCATE', $3, $4, $5)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+      [user.tenant_id, intent.user_id, intent.credits_to_allocate, `eft:${intent.id}`, nextRef]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (tenant_id, actor_user_id, action, target_type, target_id, metadata)
+       VALUES ($1, $2, 'EFT_APPROVED', 'payment_intent', $3, $4::jsonb)`,
+      [user.tenant_id, user.id, intent.id, JSON.stringify({ bankReference: nextRef })]
+    );
+    await client.query("COMMIT");
+    return NextResponse.json({ status: "PAID", creditsAllocated: intent.credits_to_allocate });
+  } catch {
+    await client.query("ROLLBACK");
+    return NextResponse.json({ error: "Verification failed" }, { status: 500 });
+  } finally {
+    client.release();
+  }
+}
