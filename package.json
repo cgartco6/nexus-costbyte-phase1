@@ -1,0 +1,29 @@
+{
+  "name": "nexus-platform-ai",
+  "version": "0.8.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "node --import tsx scripts/run-migrations.ts",
+    "stack:verify": "node --import tsx scripts/verify-phase-stack.ts",
+    "test:unit": "node --import tsx --test tests/phase2-payfast.test.ts tests/phase3-tenants.test.ts tests/phase4-apex.test.ts tests/phase5-elevate.test.ts tests/phase6-automation.test.ts tests/phase7-factory.test.ts tests/phase8-approvals.test.ts tests/phase-stack-manifest.test.ts"
+  },
+  "dependencies": {
+    "next": "15.1.0",
+    "pg": "^8.13.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
